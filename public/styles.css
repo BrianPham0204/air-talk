@@ -144,7 +144,9 @@
   .proc-detail-col{position:sticky;top:18px;max-height:calc(100vh - 36px);overflow:auto}
 
   .flow-bar{display:flex;gap:10px;margin-bottom:14px;align-items:center}
-  .flow-title{font-size:15px;font-weight:800;color:var(--green-d);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* Tên flow là tiêu đề của cột giữa — phải trội hơn .node-text (15px/700) bên dưới */
+  .flow-title{font-size:21px;font-weight:800;letter-spacing:-.01em;color:var(--green-d);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .flow-title .fcount{margin-left:8px;font-size:11px;font-weight:700;color:var(--muted);background:#eef4f0;border-radius:999px;padding:2px 9px}
 
   /* cột trái: danh sách flow gom nhóm theo category */
@@ -152,8 +154,9 @@
   .flow-search{width:100%;padding:8px 11px;margin-bottom:6px;border:1px solid var(--line);
     border-radius:10px;font-size:13px;outline:none;background:#fff}
   .flow-search:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(63,157,109,.15)}
-  .flow-group{display:flex;align-items:center;gap:7px;margin:10px 0 4px;padding:5px 4px;cursor:pointer;
-    font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);
+  /* Tên category là tiêu đề nhóm — phải trội hơn .flow-item nằm dưới nó */
+  .flow-group{display:flex;align-items:center;gap:7px;margin:14px 0 4px;padding:5px 4px;cursor:pointer;
+    font-size:12.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:var(--ink);
     border-bottom:1px solid var(--line);user-select:none}
   .flow-group:hover{color:var(--green-d)}
   .flow-group .chev{display:inline-block;transition:transform .15s;transform:rotate(90deg);font-size:10px}
@@ -161,8 +164,8 @@
   .flow-group .gname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .flow-group .gcount{margin-left:auto;flex:0 0 auto;font-size:10px;background:#eef4f0;border-radius:999px;padding:1px 7px}
   .flow-group .dot{flex:0 0 auto}
-  .flow-item{display:flex;align-items:center;gap:7px;padding:7px 9px;margin:3px 0;border-radius:9px;
-    font-size:12.5px;font-weight:600;color:#3a564a;cursor:pointer;transition:.1s}
+  .flow-item{display:flex;align-items:center;gap:7px;padding:6px 9px;margin:2px 0;border-radius:9px;
+    font-size:12.5px;font-weight:500;color:#52635a;cursor:pointer;transition:.1s}
   .flow-item:hover{background:var(--green-l)}
   .flow-item.on{background:var(--green);color:#fff}
   .flow-item .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
