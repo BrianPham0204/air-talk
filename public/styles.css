@@ -135,13 +135,42 @@
     padding:8px 20px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:999}
   .flag-toast.show{opacity:1}
 
-  .proc-wrap{display:grid;--w-proc-detail:420px;grid-template-columns:minmax(0,1fr) 16px var(--w-proc-detail);gap:0;align-items:start}
-  .proc-tree-col{max-height:calc(100vh - 160px);overflow:auto;padding-right:4px}
+  /* Process: flow-nav | cây node | chi tiết — cùng cấu trúc với tab Policies */
+  .proc-grid{display:grid;--w-flow-nav:210px;--gapf:16px;--w-proc-detail:420px;
+    grid-template-columns:var(--w-flow-nav) var(--gapf) minmax(0,1fr) 16px var(--w-proc-detail);gap:0;align-items:start}
+  .proc-grid.flow-collapsed{grid-template-columns:minmax(0,1fr) 16px var(--w-proc-detail)}
+  .proc-grid.flow-collapsed #flowNav,.proc-grid.flow-collapsed #gFlow{display:none}
+  .proc-tree-col{max-height:calc(100vh - 250px);overflow:auto;padding-right:4px}
   .proc-detail-col{position:sticky;top:18px;max-height:calc(100vh - 36px);overflow:auto}
-  .flow-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
-  .flow-chip{font-size:13px;font-weight:600;padding:7px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:#3a564a;cursor:pointer;transition:.1s}
-  .flow-chip:hover{border-color:var(--green)}
-  .flow-chip.on{background:var(--green);color:#fff;border-color:var(--green)}
+
+  .flow-bar{display:flex;gap:10px;margin-bottom:14px;align-items:center}
+  /* Tên flow là tiêu đề của cột giữa — phải trội hơn .node-text (15px/700) bên dưới */
+  .flow-title{font-size:21px;font-weight:800;letter-spacing:-.01em;color:var(--green-d);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .flow-title .fcount{margin-left:8px;font-size:11px;font-weight:700;color:var(--muted);background:#eef4f0;border-radius:999px;padding:2px 9px}
+
+  /* cột trái: danh sách flow gom nhóm theo category */
+  .flow-nav{max-height:calc(100vh - 150px);overflow:auto;position:sticky;top:18px}
+  .flow-search{width:100%;padding:8px 11px;margin-bottom:6px;border:1px solid var(--line);
+    border-radius:10px;font-size:13px;outline:none;background:#fff}
+  .flow-search:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(63,157,109,.15)}
+  /* Tên category là tiêu đề nhóm — phải trội hơn .flow-item nằm dưới nó */
+  .flow-group{display:flex;align-items:center;gap:7px;margin:14px 0 4px;padding:5px 4px;cursor:pointer;
+    font-size:12.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:var(--ink);
+    border-bottom:1px solid var(--line);user-select:none}
+  .flow-group:hover{color:var(--green-d)}
+  .flow-group .chev{display:inline-block;transition:transform .15s;transform:rotate(90deg);font-size:10px}
+  .flow-group.collapsed .chev{transform:rotate(0)}
+  .flow-group .gname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .flow-group .gcount{margin-left:auto;flex:0 0 auto;font-size:10px;background:#eef4f0;border-radius:999px;padding:1px 7px}
+  .flow-group .dot{flex:0 0 auto}
+  .flow-item{display:flex;align-items:center;gap:7px;padding:6px 9px;margin:2px 0;border-radius:9px;
+    font-size:12.5px;font-weight:500;color:#52635a;cursor:pointer;transition:.1s}
+  .flow-item:hover{background:var(--green-l)}
+  .flow-item.on{background:var(--green);color:#fff}
+  .flow-item .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .flow-item .fn{margin-left:auto;font-size:10px;font-weight:700;opacity:.75}
+  .flow-empty{color:var(--muted);font-size:12.5px;padding:10px 4px;line-height:1.5}
   .dim-bar{display:flex;gap:4px;margin-left:auto}
   .dimchip{font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:#fff;color:#3a564a;cursor:pointer;user-select:none}
   .dimchip.on{background:var(--green);color:#fff;border-color:var(--green)}
@@ -177,7 +206,8 @@
   .opts-table .arr-cell{color:var(--muted);padding:0 10px;width:20px}
 
   @media(max-width:980px){
-    .pol-grid,.pol-grid.cat-collapsed,.proc-wrap{grid-template-columns:1fr}
+    .pol-grid,.pol-grid.cat-collapsed,.proc-grid,.proc-grid.flow-collapsed{grid-template-columns:1fr}
+    .flow-nav{position:static;max-height:260px}
     .gutter{display:none}
     .facet{position:static;max-height:none}
     .facet-item{display:inline-flex;margin:0 6px 6px 0}

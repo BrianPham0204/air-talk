@@ -72,24 +72,28 @@
 
     <!-- ══ PROCESS ══ -->
     <div class="pane" id="pane-process">
-      <div class="card pad">
-        <div class="flow-bar">
-          <div id="flowChips"></div>
-          <div class="dim-bar">
-            <span class="dimchip on" id="dc-dim" onclick="setDimMode(true)">Dim</span>
-            <span class="dimchip" id="dc-all" onclick="setDimMode(false)">Hiện tất cả</span>
+      <div class="proc-grid" id="procGrid">
+        <!-- cột trái: danh sách flow, gom nhóm theo category, cuộn dọc -->
+        <div class="card pad flow-nav" id="flowNav"></div>
+        <div class="gutter" id="gFlow"></div>
+
+        <div class="card pad">
+          <button class="toggle-btn" id="flowToggle">‹ Ẩn Flow</button>
+          <div class="flow-bar">
+            <div class="flow-title" id="flowTitle">—</div>
+            <div class="dim-bar">
+              <span class="dimchip on" id="dc-dim" onclick="setDimMode(true)">Dim</span>
+              <span class="dimchip" id="dc-all" onclick="setDimMode(false)">Hiện tất cả</span>
+            </div>
           </div>
-        </div>
-        <div class="proc-wrap" id="procWrap">
           <div class="proc-tree-col" id="procTree">
             <div class="placeholder"><div class="big">&#128336;</div>Đang tải…</div>
           </div>
-          <div class="gutter" id="gProc"></div>
-          <div class="proc-detail-col">
-            <div class="card pad" id="procDetail">
-              <div class="placeholder"><div class="big">&#128204;</div>Chọn một node để xem chi tiết.</div>
-            </div>
-          </div>
+        </div>
+
+        <div class="gutter" id="gProc"></div>
+        <div class="card pad proc-detail-col" id="procDetail">
+          <div class="placeholder"><div class="big">&#128204;</div>Chọn một node để xem chi tiết.</div>
         </div>
       </div>
     </div>
@@ -137,6 +141,6 @@
   <div class="flag-toast" id="flagToast"></div>
 
   <!-- JS chính (init gọi sau khi login) -->
-  <script src="/scripts.js?v=20260728a"></script>
+  <script src="/scripts.js?v=20260728c"></script>
 </body>
 </html>
