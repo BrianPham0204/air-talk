@@ -103,8 +103,8 @@ function mountUserChip(name){
   var chip=document.createElement('div'); chip.id='userChip'; chip.className='user-chip';
   chip.innerHTML='<span class="uc-dot"></span><span id="userChipName">'+esc(name)+'</span>'+
     '<button class="uc-out" onclick="doLogout()">Đăng xuất</button>';
-  var wbtn=document.getElementById('widthToggle');
-  if(wbtn) bar.insertBefore(chip,wbtn); else bar.appendChild(chip);
+  var anchor=document.getElementById('refreshBtn')||document.getElementById('widthToggle');
+  if(anchor) bar.insertBefore(chip,anchor); else bar.appendChild(chip);
 }
 
 function authBoot(){
@@ -127,7 +127,8 @@ var S={
   facet:{field:null,value:null},density:'compact',collapsed:{},
   catOpen:true,scopesOpen:false,width:'default',
   processes:[],activeFlow:null,
-  wfActive:null,wfHidden:{},dimMode:true
+  wfActive:null,wfHidden:{},dimMode:true,
+  lastLoaded:0
 };
 var SCOPES=[
   {k:'all',label:'Tất cả'},{k:'keyword',label:'Keyword'},{k:'code',label:'Code'},
@@ -145,9 +146,15 @@ function asList(t){
   return'<ul class="bullets">'+p.map(function(s){return'<li>'+esc(s)+'</li>';}).join('')+'</ul>';
 }
 function hexa(hex,a){var h=hex.replace('#','');return'rgba('+parseInt(h.substr(0,2),16)+','+parseInt(h.substr(2,2),16)+','+parseInt(h.substr(4,2),16)+','+a+')';}
-function catName(c){return(S.cats[c]||{}).cat_name||c;}
-function catColor(c){return(S.cats[c]||{}).color||'#7F8C8D';}
-function catOrder(c){return(S.cats[c]||{}).order||99;}
+/* Category so khớp KHÔNG phân biệt hoa/thường — sheet đang lẫn 'Refund' với 'refund',
+   'Payment' với 'payment'. So khớp nguyên văn làm cùng một category bị tách thành
+   2 nhóm + 2 mục facet riêng, gây cảm giác "dữ liệu không tìm thấy". */
+function catKey(c){return String(c==null?'':c).trim().toLowerCase();}
+function catDef(c){return S.cats[catKey(c)]||{};}
+// cat_name rỗng (sheet đang bỏ trống với Empathy/Service/…) thì lùi về cat_code gốc, giữ đúng hoa/thường
+function catName(c){var d=catDef(c);return d.cat_name||d.cat_code||String(c==null?'':c).trim();}
+function catColor(c){return catDef(c).color||'#7F8C8D';}
+function catOrder(c){return Number(catDef(c).order)||99;}
 function isHot(p){return p.hot==='TRUE'||p.hot===true;}
 function statusPill(s){
   if(s==='verified')return'<span class="pill ok">verified</span>';
@@ -228,7 +235,12 @@ function initWidth(){
 
 function initPolicies(){
   var q=document.getElementById('q');
-  q.addEventListener('input',runPol);
+  /* Gõ từ khoá thì bỏ lọc facet đang dính — nếu không, facet lọc TRƯỚC nên tìm
+     nội dung thuộc category khác luôn ra 0 kết quả mà không rõ lý do. */
+  q.addEventListener('input',function(){
+    if(qval()&&S.facet.field)S.facet={field:null,value:null};
+    runPol();
+  });
   q.addEventListener('keydown',function(e){if(e.key==='Enter'){var f=filterPol(qval());if(f.length)selectPol(f[0]);}});
   var box=document.getElementById('scopes');
   SCOPES.forEach(function(s){
@@ -282,9 +294,11 @@ function polSort(a,b){
   if((isHot(b)?1:0)!==(isHot(a)?1:0))return(isHot(b)?1:0)-(isHot(a)?1:0);
   return String(a.keyword).localeCompare(String(b.keyword));
 }
+/* Giá trị dùng để gom facet — category thì chuẩn hoá về lowercase */
+function facetVal(p,field){return field==='category'?catKey(p.category):String(p[field]==null?'':p[field]);}
 function filterPol(q){
   var arr=S.policies.slice();
-  if(S.facet.field&&S.facet.value!=null)arr=arr.filter(function(p){return String(p[S.facet.field])===String(S.facet.value);});
+  if(S.facet.field&&S.facet.value!=null)arr=arr.filter(function(p){return facetVal(p,S.facet.field)===String(S.facet.value);});
   if(!q)return arr.sort(polSort);
   var toks=q.toLowerCase().split(/\s+/).filter(Boolean);
   return arr.filter(function(p){var h=scopeText(p);return toks.every(function(t){return h.indexOf(t)>=0;});}).sort(polSort);
@@ -303,7 +317,7 @@ function renderFacets(){
   for(var i=0;i<S.scopes.length;i++){if(FABLE.indexOf(S.scopes[i])>=0){field=S.scopes[i];break;}}
   if(S.facet.field&&S.facet.field!==field)S.facet={field:null,value:null};
   var counts={},order=[];
-  S.policies.forEach(function(p){var v=p[field];if(!v)return;if(!(v in counts)){counts[v]=0;order.push(v);}counts[v]++;});
+  S.policies.forEach(function(p){var v=facetVal(p,field);if(!v)return;if(!(v in counts)){counts[v]=0;order.push(v);}counts[v]++;});
   if(field==='category')order.sort(function(a,b){return catOrder(a)-catOrder(b);});else order.sort();
   var labels={category:'Category',status:'Status',source_file:'Nguồn'};
   var html='<div class="facet-h">'+(labels[field]||field)+'</div>';
@@ -331,7 +345,7 @@ function runPol(){
   list.className=S.density==='compact'?'compact':'';
   list.innerHTML='';
   var groups=[],byCat={};
-  items.forEach(function(p){if(!byCat[p.category]){byCat[p.category]={cat:p.category,items:[]};groups.push(byCat[p.category]);}byCat[p.category].items.push(p);});
+  items.forEach(function(p){var k=catKey(p.category);if(!byCat[k]){byCat[k]={cat:k,items:[]};groups.push(byCat[k]);}byCat[k].items.push(p);});
   groups.forEach(function(g){
     var coll=!!S.collapsed[g.cat];
     var gh=document.createElement('div');
@@ -402,16 +416,27 @@ function allFlows(){
   S.processes.forEach(function(n){if(n.tree_code&&!seen[n.tree_code]){seen[n.tree_code]=true;flows.push(n.tree_code);}});
   return flows;
 }
-function initProcess(){
-  var flows=allFlows();
+/* Dựng lại danh sách flow từ S.processes. Gọi được nhiều lần (sau mỗi lần tải lại
+   dữ liệu) — luôn xoá chip cũ trước để không bị nhân đôi; giữ flow đang xem nếu còn. */
+function rebuildProcess(keepFlow){
   var chips=document.getElementById('flowChips');
-  if(!flows.length){chips.innerHTML='<span style="color:var(--muted);font-size:13px">Chưa có flow.</span>';return;}
+  if(!chips)return;
+  chips.innerHTML='';
+  var flows=allFlows();
+  if(!flows.length){
+    chips.innerHTML='<span style="color:var(--muted);font-size:13px">Chưa có flow.</span>';
+    S.activeFlow=null;S.wfActive=null;
+    var pt=document.getElementById('procTree');if(pt)pt.innerHTML='';
+    var pd=document.getElementById('procDetail');
+    if(pd)pd.innerHTML='<div class="placeholder"><div class="big">&#128204;</div>Chưa có flow.</div>';
+    return;
+  }
   flows.forEach(function(f){
     var c=document.createElement('span');c.className='flow-chip';c.textContent=f;c.dataset.flow=f;
     c.onclick=function(){activateFlow(f);};
     chips.appendChild(c);
   });
-  activateFlow(flows[0]);
+  activateFlow(flows.indexOf(keepFlow)>=0?keepFlow:flows[0]);
 }
 function activateFlow(tc){
   S.activeFlow=tc;S.wfActive=null;S.wfHidden={};
@@ -564,15 +589,106 @@ function showToast(msg){
 }
 
 /* ══ init (gọi sau khi login thành công, từ loadApp) ══ */
-function init(data){
+
+/* Chỉ nạp dữ liệu vào state — KHÔNG bind listener, để gọi lại được khi refresh. */
+function applyData(data){
   S.policies=(data.policies||[]);
   S.processes=(data.processes||[]);
-  (data.categories||[]).forEach(function(c){S.cats[c.cat_code]=c;});
-  initTabs();
-  initWidth();
-  initResizers();
-  initPolicies();
-  initProcess();
+  S.cats={};
+  (data.categories||[]).forEach(function(c){
+    var k=catKey(c.cat_code);
+    // Dòng đầu tiên thắng: sheet có cả 'port' (order 3, có tên) lẫn 'Port' (order 10, tên rỗng)
+    if(!k||S.cats[k])return;
+    S.cats[k]=c;
+  });
+  S.lastLoaded=Date.now();
+}
+
+var _inited=false;
+function init(data){
+  applyData(data);
+  if(!_inited){
+    _inited=true;
+    initTabs();
+    initWidth();
+    initResizers();
+    initPolicies();   // kết thúc bằng runPol()
+    initRefresh();
+  }else{
+    runPol();         // đăng nhập lại: chỉ vẽ lại, không bind chồng listener
+  }
+  rebuildProcess(S.activeFlow);
+}
+
+/* ══ Tải lại dữ liệu từ Google Sheet mà không cần F5 ══
+   Trước đây dữ liệu chỉ được fetch 1 lần lúc mở trang, nên tab để mở cả ca
+   không bao giờ thấy record mới paste vào sheet. */
+var REFRESH_MIN_MS=60000;   // chặn tự động gọi dồn khi alt-tab liên tục
+var _refreshing=false;
+
+function hhmm(ts){var d=new Date(ts||Date.now());return('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+
+function setRefreshUI(state){
+  var btn=document.getElementById('refreshBtn');
+  if(!btn)return;
+  if(state==='loading'){btn.disabled=true;btn.innerHTML='&#8987; Đang tải…';return;}
+  btn.disabled=false;
+  btn.innerHTML='&#128260; Tải lại';
+  btn.title=state==='err'?'Lần tải gần nhất bị lỗi — bấm để thử lại'
+                        :'Dữ liệu cập nhật lúc '+hhmm(S.lastLoaded);
+}
+
+function refreshData(opts){
+  opts=opts||{};
+  if(_refreshing||!AUTH.token)return;
+  _refreshing=true;
+  setRefreshUI('loading');
+  google.script.run
+    .withSuccessHandler(function(data){
+      _refreshing=false;
+      // giữ nguyên bối cảnh người dùng đang xem
+      var list=document.getElementById('list');
+      var scroll=list?list.scrollTop:0;
+      var pinnedCode=S.pinned?S.pinned.code:null;
+      var prevFlow=S.activeFlow;
+
+      applyData(data);
+      runPol();
+      if(list)list.scrollTop=scroll;
+
+      if(pinnedCode){
+        var again=S.policies.filter(function(p){return p.code===pinnedCode;})[0];
+        if(again)selectPol(again);
+        else{S.pinned=null;renderPolDetail(null);}
+      }
+      rebuildProcess(prevFlow);
+
+      setRefreshUI('ok');
+      if(!opts.silent)showToast('Đã tải lại — '+S.policies.length+' policies · '+S.processes.length+' node');
+    })
+    .withFailureHandler(function(e){
+      _refreshing=false;
+      setRefreshUI('err');
+      var m=(e&&e.message)||'';
+      if(m.indexOf('AUTH')>=0){doLogout(true);showAuth('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');}
+      else if(!opts.silent)showToast('Tải lại thất bại: '+m);
+    })
+    .getData(AUTH.token);
+}
+
+function maybeAutoRefresh(){
+  if(!AUTH.token||document.visibilityState==='hidden')return;
+  if(Date.now()-(S.lastLoaded||0)<REFRESH_MIN_MS)return;
+  refreshData({silent:true});
+}
+
+function initRefresh(){
+  var btn=document.getElementById('refreshBtn');
+  if(btn)btn.onclick=function(){refreshData({});};
+  setRefreshUI('ok');
+  // quay lại tab sau khi sheet được cập nhật → tự lấy bản mới
+  document.addEventListener('visibilitychange',maybeAutoRefresh);
+  window.addEventListener('focus',maybeAutoRefresh);
 }
 
 
