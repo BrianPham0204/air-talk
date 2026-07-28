@@ -20,6 +20,9 @@
   .width-btn{margin-left:auto;font-size:12px;font-weight:600;padding:6px 12px;border-radius:999px;
     border:1px solid var(--line);background:#fff;color:var(--green-d);cursor:pointer;white-space:nowrap}
   .width-btn:hover{border-color:var(--green);background:var(--green-l)}
+  /* nút thứ 2 trở đi: bỏ margin-left:auto, nếu không topbar flex sẽ chia đôi khoảng trống */
+  .width-btn + .width-btn{margin-left:0}
+  .width-btn:disabled{opacity:.6;cursor:default}
 
   .tab-bar{display:flex;border-bottom:2px solid var(--line);margin-bottom:16px}
   .tab{position:relative;padding:10px 22px;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer;
