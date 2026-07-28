@@ -9,7 +9,7 @@ Base URL: `https://air-talk-ten.vercel.app`
 | Endpoint | Method | Dùng để |
 |----------|--------|---------|
 | `/api/data/fingerprint` | GET | Lấy index nhẹ (code → meta) của toàn bộ policies |
-| `/api/data/fingerprint` | POST | Rebuild fingerprint sau khi sheet thay đổi ngoài app |
+| `/api/data/fingerprint` | POST | Ép rebuild fingerprint (thường không cần — GET tự phát hiện sheet đổi) |
 | `/api/data/rows` | GET | Lấy full content của các code cụ thể (dùng cho REPLACE) |
 | `/api/data/bulk` | POST | Ghi ADD ON + REPLACE thẳng vào Google Sheet |
 
@@ -68,6 +68,10 @@ Chỉ gửi ADD ON và REPLACE đã được xác nhận. NEED-CHECK không gử
 Response: `{ ok: true, added: [...], replaced: [...], errors: [...] }`
 
 Sau khi ghi xong, fingerprint cache tự động invalidated — lần GET tiếp theo sẽ rebuild.
+
+Paste tay thẳng vào sheet cũng an toàn: GET so `modifiedTime` của workbook với mốc
+đã lưu, thấy lệch thì tự dựng lại. Response có trường `cache` cho biết lý do
+(`fresh` = dùng lại cache, `miss`/`stale`/`expired` = vừa rebuild).
 
 ---
 
