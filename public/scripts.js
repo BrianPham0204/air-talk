@@ -128,6 +128,7 @@ var S={
   catOpen:true,scopesOpen:false,width:'default',
   processes:[],activeFlow:null,
   wfActive:null,wfHidden:{},dimMode:true,
+  flowGroupCollapsed:{},flowNavOpen:true,
   lastLoaded:0
 };
 var SCOPES=[
@@ -191,7 +192,8 @@ function initResizers(){
   }
   makeResizer(document.getElementById('polGrid'),'g1','w-facet',1,120,360);
   makeResizer(document.getElementById('polGrid'),'g2','w-pol-detail',-1,300,760);
-  makeResizer(document.getElementById('procWrap'),'gProc','w-proc-detail',-1,280,700);
+  makeResizer(document.getElementById('procGrid'),'gFlow','w-flow-nav',1,150,340);
+  makeResizer(document.getElementById('procGrid'),'gProc','w-proc-detail',-1,280,700);
 }
 
 function initTabs(){
@@ -411,39 +413,125 @@ function goToFlow(tc){
   activateFlow(tc);
 }
 
+/* Mỗi flow = 1 tree_code. Category lấy theo node chiếm đa số để gom nhóm. */
 function allFlows(){
-  var seen={},flows=[];
-  S.processes.forEach(function(n){if(n.tree_code&&!seen[n.tree_code]){seen[n.tree_code]=true;flows.push(n.tree_code);}});
-  return flows;
+  var by={};
+  S.processes.forEach(function(n){
+    if(!n.tree_code)return;
+    var f=by[n.tree_code]||(by[n.tree_code]={n:0,cats:{}});
+    f.n++;
+    var k=catKey(n.category);
+    if(k)f.cats[k]=(f.cats[k]||0)+1;
+  });
+  return Object.keys(by).map(function(code){
+    var f=by[code];
+    var cat=Object.keys(f.cats).sort(function(a,b){return f.cats[b]-f.cats[a];})[0]||'';
+    return {code:code,count:f.n,cat:cat};
+  });
 }
-/* Dựng lại danh sách flow từ S.processes. Gọi được nhiều lần (sau mỗi lần tải lại
-   dữ liệu) — luôn xoá chip cũ trước để không bị nhân đôi; giữ flow đang xem nếu còn. */
-function rebuildProcess(keepFlow){
-  var chips=document.getElementById('flowChips');
-  if(!chips)return;
-  chips.innerHTML='';
-  var flows=allFlows();
+function flowQval(){var el=document.getElementById('flowQ');return el?el.value.trim().toLowerCase():'';}
+function flowLabel(code){return String(code).replace(/-flow$/,'');}
+
+/* Cột trái: lọc theo ô tìm, gom nhóm theo category, nhóm thu/mở được.
+   Dựng lại được nhiều lần (sau mỗi lần tải lại dữ liệu) — luôn vẽ lại từ đầu. */
+function renderFlowNav(){
+  var box=document.getElementById('flowNav');
+  if(!box)return;
+  var all=allFlows(), q=flowQval();
+  var flows=all.filter(function(f){
+    return !q||flowLabel(f.code).toLowerCase().indexOf(q)>=0||catName(f.cat).toLowerCase().indexOf(q)>=0;
+  });
+
+  var html='<div class="facet-h">Flow<span class="facet-n">'+all.length+'</span></div>'+
+    '<input class="flow-search" id="flowQ" placeholder="Tìm flow…" autocomplete="off" value="'+esc(q)+'">';
+
   if(!flows.length){
-    chips.innerHTML='<span style="color:var(--muted);font-size:13px">Chưa có flow.</span>';
+    box.innerHTML=html+'<div class="flow-empty">Không có flow nào khớp "'+esc(q)+'".</div>';
+    wireFlowNav(box);return;
+  }
+
+  var groups={},order=[];
+  flows.forEach(function(f){
+    if(!groups[f.cat]){groups[f.cat]={items:[]};order.push(f.cat);}
+    groups[f.cat].items.push(f);
+  });
+  order.sort(function(a,b){return catOrder(a)-catOrder(b);});
+
+  order.forEach(function(cat){
+    var items=groups[cat].items;
+    // đang tìm thì mở hết nhóm cho thấy ngay kết quả
+    var coll=!q&&!!S.flowGroupCollapsed[cat];
+    html+='<div class="flow-group'+(coll?' collapsed':'')+'" data-cat="'+esc(cat)+'">'+
+      '<span class="chev">&#9656;</span><span class="dot" style="background:'+catColor(cat)+'"></span>'+
+      // cắt phần sau dấu "/" cho vừa một dòng — giống facet ở tab Policies
+      '<span class="gname">'+esc(catName(cat).split('/')[0].trim())+'</span>'+
+      '<span class="gcount">'+items.length+'</span></div>';
+    if(coll)return;
+    items.forEach(function(f){
+      html+='<div class="flow-item'+(f.code===S.activeFlow?' on':'')+'" data-flow="'+esc(f.code)+'" title="'+esc(f.code)+'">'+
+        '<span class="fname">'+esc(flowLabel(f.code))+'</span><span class="fn">'+f.count+'</span></div>';
+    });
+  });
+
+  box.innerHTML=html;
+  wireFlowNav(box);
+}
+
+function wireFlowNav(box){
+  var input=box.querySelector('#flowQ');
+  if(input){
+    input.oninput=function(){box.dataset.focus='1';renderFlowNav();};
+    input.onblur=function(){box.dataset.focus='0';};
+    // innerHTML tạo input mới nên phải tự trả con trỏ về cuối chuỗi đang gõ
+    if(box.dataset.focus==='1'){input.focus();input.setSelectionRange(input.value.length,input.value.length);}
+  }
+  box.querySelectorAll('.flow-group').forEach(function(n){
+    n.onclick=function(){
+      var c=n.dataset.cat;
+      S.flowGroupCollapsed[c]=!S.flowGroupCollapsed[c];
+      renderFlowNav();
+    };
+  });
+  box.querySelectorAll('.flow-item').forEach(function(n){
+    n.onclick=function(){activateFlow(n.dataset.flow);};
+  });
+}
+
+/* Nút Ẩn/Hiện cột Flow — cùng cách làm với nút Ẩn Category ở tab Policies */
+function initFlowNav(){
+  var btn=document.getElementById('flowToggle');
+  if(!btn)return;
+  function apply(){
+    document.getElementById('procGrid').classList.toggle('flow-collapsed',!S.flowNavOpen);
+    btn.innerHTML=S.flowNavOpen?'&#8249; Ẩn Flow':'&#8250; Hiện Flow';
+  }
+  btn.onclick=function(){S.flowNavOpen=!S.flowNavOpen;apply();};
+  apply();
+}
+
+function rebuildProcess(keepFlow){
+  var flows=allFlows().map(function(f){return f.code;});
+  if(!flows.length){
     S.activeFlow=null;S.wfActive=null;
-    var pt=document.getElementById('procTree');if(pt)pt.innerHTML='';
+    renderFlowNav();
+    var ft=document.getElementById('flowTitle');if(ft)ft.textContent='—';
+    var pt=document.getElementById('procTree');
+    if(pt)pt.innerHTML='<div class="placeholder"><div class="big">&#128204;</div>Chưa có flow nào.</div>';
     var pd=document.getElementById('procDetail');
     if(pd)pd.innerHTML='<div class="placeholder"><div class="big">&#128204;</div>Chưa có flow.</div>';
     return;
   }
-  flows.forEach(function(f){
-    var c=document.createElement('span');c.className='flow-chip';c.textContent=f;c.dataset.flow=f;
-    c.onclick=function(){activateFlow(f);};
-    chips.appendChild(c);
-  });
   activateFlow(flows.indexOf(keepFlow)>=0?keepFlow:flows[0]);
 }
+
 function activateFlow(tc){
   S.activeFlow=tc;S.wfActive=null;S.wfHidden={};
-  document.querySelectorAll('.flow-chip').forEach(function(c){c.classList.toggle('on',c.dataset.flow===tc);});
+  var nodes=S.processes.filter(function(n){return n.tree_code===tc;});
+  var ft=document.getElementById('flowTitle');
+  if(ft)ft.innerHTML=esc(flowLabel(tc))+'<span class="fcount">'+nodes.length+' node</span>';
+  renderFlowNav();
   renderTree();
   document.getElementById('procDetail').innerHTML='<div class="placeholder"><div class="big">&#128204;</div>Chọn một node để xem chi tiết.</div>';
-  var nodes=S.processes.filter(function(n){return n.tree_code===tc;});
   if(nodes.length)focusNode(nodes[0].node_id);
 }
 function focusNode(nid){
@@ -613,6 +701,7 @@ function init(data){
     initWidth();
     initResizers();
     initPolicies();   // kết thúc bằng runPol()
+    initFlowNav();
     initRefresh();
   }else{
     runPol();         // đăng nhập lại: chỉ vẽ lại, không bind chồng listener
