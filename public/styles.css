@@ -237,6 +237,9 @@
   .auth-btn:hover{background:var(--green-d)}
   .auth-btn:disabled{opacity:.6;cursor:default}
   .auth-err{color:var(--red);font-size:13px;min-height:18px;margin-top:10px;text-align:center}
+  .auth-ok{color:var(--green-d);font-size:13px;margin-top:6px;text-align:center;line-height:1.45}
+  .auth-switch{font-size:13px;color:var(--muted);text-align:center;margin-top:14px}
+  .auth-switch button{border:none;background:none;padding:0;font:inherit;font-weight:700;color:var(--green-d);cursor:pointer;text-decoration:underline}
   .user-chip{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--green-d);
     background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 6px 5px 12px;margin-left:auto}
   .user-chip + .width-btn{margin-left:10px}
