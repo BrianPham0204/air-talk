@@ -30,7 +30,9 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Unknown action' });
   } catch (e) {
     console.error('[auth]', e);
-    return res.status(500).json({ error: 'Hệ thống đang bận, thử lại sau.' });
+    // Kèm mã lỗi để admin biết sửa ở đâu. Chỉ là mã phân loại, không lộ nội
+    // dung workbook hay thông tin tài khoản nào.
+    return res.status(500).json({ error: 'Chưa vào được danh sách người dùng. Báo admin.', code: diagnose(e) });
   }
 }
 
@@ -99,6 +101,22 @@ async function handleRegister(req, res) {
     pending: true,
     message: 'Đã gửi đăng ký. Tài khoản sẽ dùng được ngay khi admin duyệt.',
   });
+}
+
+/** Quy lỗi về một mã ngắn — đủ để lần ra nguyên nhân mà không kể chi tiết ra ngoài. */
+function diagnose(e) {
+  if (e && e.code === 'USERS_SHEET_MISSING') return 'USERS_SHEET_MISSING';
+  if (e && e.code === 'USERS_HEADER_MISSING') return 'USERS_HEADER_MISSING';
+
+  const status = (e && e.response && e.response.status) || (e && e.status);
+  if (status === 403) return 'SHEETS_FORBIDDEN';       // service account chưa được chia sẻ workbook
+  if (status === 404) return 'SPREADSHEET_NOT_FOUND';  // SPREADSHEET_ID sai
+  if (status === 400) return 'SHEETS_BAD_REQUEST';
+
+  if (!process.env.SPREADSHEET_ID) return 'MISSING_SPREADSHEET_ID';
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON) return 'MISSING_SERVICE_ACCOUNT';
+  if (!process.env.UPSTASH_REDIS_REST_URL) return 'MISSING_REDIS_URL';
+  return 'INTERNAL';
 }
 
 /** Đếm số lần sai; chỉ đặt hạn 5 phút ở lần đầu để cửa sổ khoá không bị đẩy lùi mãi. */
