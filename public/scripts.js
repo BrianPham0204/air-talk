@@ -27,6 +27,12 @@ var google = (function () {
       register: function (email, password, nickname) {
         dispatch(post('/api/auth', { action: 'register', email: email, password: password, nickname: nickname }));
       },
+      resetPassword: function (resetToken, newPassword) {
+        dispatch(post('/api/auth', { action: 'resetPassword', resetToken: resetToken, newPassword: newPassword }));
+      },
+      changePassword: function (token, currentPassword, newPassword) {
+        dispatch(post('/api/auth', { action: 'changePassword', token: token, currentPassword: currentPassword, newPassword: newPassword }));
+      },
       logout: function (token) {
         dispatch(post('/api/auth', { action: 'logout', token: token }));
       },
@@ -63,14 +69,31 @@ function showAuth(msg){ authEl('authOverlay').style.display='flex'; showLoginPan
 function hideAuth(){ authEl('authOverlay').style.display='none'; }
 
 function showLoginPane(){
-  authEl('authLoginPane').hidden=false; authEl('authRegPane').hidden=true;
+  authEl('authLoginPane').hidden=false; authEl('authRegPane').hidden=true; authEl('authPwPane').hidden=true;
   authEl('authSub').textContent='Đăng nhập bằng email đã được duyệt.';
   authEl('authEmail').focus();
 }
 function showRegPane(){
-  authEl('authLoginPane').hidden=true; authEl('authRegPane').hidden=false;
+  authEl('authLoginPane').hidden=true; authEl('authRegPane').hidden=false; authEl('authPwPane').hidden=true;
   authEl('authSub').textContent='Đăng ký tài khoản — admin duyệt xong mới đăng nhập được.';
   authMsg(); authEl('regEmail').focus();
+}
+
+/* Một pane dùng cho hai việc:
+   'reset'  — admin vừa đặt mật khẩu tạm, buộc đặt cái mới, không cho bỏ qua.
+   'change' — người dùng tự đổi khi đang làm việc, phải nhập mật khẩu hiện tại. */
+var PW_MODE = 'change';
+function showPwPane(mode){
+  PW_MODE = mode;
+  authEl('authOverlay').style.display='flex';
+  authEl('authLoginPane').hidden=true; authEl('authRegPane').hidden=true; authEl('authPwPane').hidden=false;
+  authEl('pwCurField').hidden = (mode==='reset');
+  authEl('pwCancelWrap').hidden = (mode==='reset');
+  authEl('authSub').textContent = mode==='reset'
+    ? 'Mật khẩu hiện tại do admin đặt tạm. Hãy đặt mật khẩu riêng của bạn.'
+    : 'Đổi mật khẩu.';
+  authEl('pwCur').value=''; authEl('pwNew').value=''; authEl('pwNew2').value='';
+  (mode==='reset' ? authEl('pwNew') : authEl('pwCur')).focus();
 }
 
 function doLogin(){
@@ -81,19 +104,52 @@ function doLogin(){
   var btn=authEl('authBtn'); btn.disabled=true; btn.textContent='Đang đăng nhập…'; authMsg();
   google.script.run
     .withSuccessHandler(function(res){
-      AUTH.token=res.token; AUTH.name=res.name; AUTH.role=res.role;
-      try{ sessionStorage.setItem('at_token',res.token); sessionStorage.setItem('at_name',res.name); }catch(e){}
-      if(window.Notification && Notification.permission==='default'){ try{ Notification.requestPermission(); }catch(e){} }
       btn.disabled=false; btn.textContent='Đăng nhập';
       authEl('authPass').value='';
-      hideAuth(); mountUserChip(res.name); loadApp();
-      if(window.startBgChatPoll) startBgChatPoll();
+      // Mật khẩu đang là bản tạm admin gõ tay — chưa cho vào, đặt cái mới đã.
+      if(res.mustChangePassword){ RESET_TOKEN=res.resetToken; showPwPane('reset'); return; }
+      enterApp(res);
     })
     .withFailureHandler(function(e){
       btn.disabled=false; btn.textContent='Đăng nhập';
       authMsg((e&&e.message)?e.message:'Đăng nhập thất bại.');
     })
     .login(email, pass);
+}
+
+/* Nhận session rồi mở app — dùng chung cho đăng nhập thường và cho lần đầu
+   đăng nhập sau khi vừa đặt lại mật khẩu. */
+function enterApp(res){
+  AUTH.token=res.token; AUTH.name=res.name; AUTH.role=res.role;
+  try{ sessionStorage.setItem('at_token',res.token); sessionStorage.setItem('at_name',res.name); }catch(e){}
+  if(window.Notification && Notification.permission==='default'){ try{ Notification.requestPermission(); }catch(e){} }
+  hideAuth(); mountUserChip(res.name); loadApp();
+  if(window.startBgChatPoll) startBgChatPoll();
+}
+
+var RESET_TOKEN=null;
+
+/* Đặt lại (sau reset) hoặc tự đổi mật khẩu — cùng một form. */
+function doChangePw(){
+  var cur=authEl('pwCur').value, a=authEl('pwNew').value, b=authEl('pwNew2').value;
+  if(PW_MODE==='change' && !cur){ authMsg('Vui lòng nhập mật khẩu hiện tại.'); return; }
+  if(a.length<MIN_PASSWORD){ authMsg('Mật khẩu mới phải từ '+MIN_PASSWORD+' ký tự trở lên.'); return; }
+  if(a!==b){ authMsg('Hai ô mật khẩu mới không khớp.'); return; }
+
+  var btn=authEl('pwBtn'); btn.disabled=true; btn.textContent='Đang lưu…'; authMsg();
+  var runner=google.script.run
+    .withSuccessHandler(function(res){
+      btn.disabled=false; btn.textContent='Đổi mật khẩu';
+      authEl('pwCur').value=''; authEl('pwNew').value=''; authEl('pwNew2').value='';
+      if(PW_MODE==='reset'){ RESET_TOKEN=null; enterApp(res); return; }
+      hideAuth();
+    })
+    .withFailureHandler(function(e){
+      btn.disabled=false; btn.textContent='Đổi mật khẩu';
+      authMsg((e&&e.message)?e.message:'Đổi mật khẩu thất bại.');
+    });
+  if(PW_MODE==='reset') runner.resetPassword(RESET_TOKEN, a);
+  else runner.changePassword(AUTH.token, cur, a);
 }
 
 /* Đăng ký: ghi một dòng pending vào sheet users. Không tự đăng nhập —
@@ -146,6 +202,7 @@ function mountUserChip(name){
   var bar=document.querySelector('.topbar'); if(!bar) return;
   var chip=document.createElement('div'); chip.id='userChip'; chip.className='user-chip';
   chip.innerHTML='<span class="uc-dot"></span><span id="userChipName">'+esc(name)+'</span>'+
+    '<button class="uc-out" onclick="showPwPane(\'change\')">Đổi mật khẩu</button>'+
     '<button class="uc-out" onclick="doLogout()">Đăng xuất</button>';
   var anchor=document.getElementById('refreshBtn')||document.getElementById('widthToggle');
   if(anchor) bar.insertBefore(chip,anchor); else bar.appendChild(chip);
@@ -167,6 +224,11 @@ authEl('toLogin').addEventListener('click', function(){ showLoginPane(); authMsg
 });
 ['regEmail','regName','regPass'].forEach(function(id){
   authEl(id).addEventListener('keydown', function(e){ if(e.key==='Enter') doRegister(); });
+});
+authEl('pwBtn').addEventListener('click', doChangePw);
+authEl('pwCancel').addEventListener('click', hideAuth);
+['pwCur','pwNew','pwNew2'].forEach(function(id){
+  authEl(id).addEventListener('keydown', function(e){ if(e.key==='Enter') doChangePw(); });
 });
 window.addEventListener('DOMContentLoaded', authBoot);
 

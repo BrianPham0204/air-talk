@@ -1,9 +1,10 @@
 import crypto from 'crypto';
 import { redis } from '../../lib/redis';
-import { findUserByEmail, appendUser, normalizeEmail } from '../../lib/sheets';
-import { hashPassword, verifyPassword } from '../../lib/password';
+import { findUserByEmail, appendUser, updateUserPassword, normalizeEmail } from '../../lib/sheets';
+import { hashPassword, verifyPassword, isLegacyPlaintext } from '../../lib/password';
 
 const SESSION_TTL = 28800; // 8h
+const RESET_TTL = 900;     // 15 phút để đặt mật khẩu mới
 const MAX_FAILS = 8;       // số lần sai liên tiếp trước khi khoá tạm
 const FAIL_TTL = 300;      // 5 phút
 const MIN_PASSWORD = 6;
@@ -22,6 +23,8 @@ export default async function handler(req, res) {
   try {
     if (action === 'login') return await handleLogin(req, res);
     if (action === 'register') return await handleRegister(req, res);
+    if (action === 'resetPassword') return await handleResetPassword(req, res);
+    if (action === 'changePassword') return await handleChangePassword(req, res);
     if (action === 'logout') {
       const { token } = req.body;
       if (token) await redis.del(`sess_${token}`);
@@ -69,13 +72,69 @@ async function handleLogin(req, res) {
   }
 
   await redis.del(failKey);
+  const displayName = displayNameOf(user, email);
 
-  const displayName = String(user.nickname || '').trim().slice(0, 24) || email.split('@')[0];
+  // Ô mật khẩu còn bản rõ nghĩa là admin vừa gõ tay một mật khẩu tạm để mở
+  // khoá cho người quên. Không cấp session vội: bắt đặt mật khẩu mới trước,
+  // nếu không mật khẩu tạm sẽ nằm bản rõ trong sheet mãi.
+  if (isLegacyPlaintext(user.password)) {
+    const resetToken = crypto.randomUUID();
+    await redis.set(`reset_${resetToken}`, { email, name: displayName }, { ex: RESET_TTL });
+    return res.json({ ok: true, mustChangePassword: true, resetToken, name: displayName });
+  }
+
+  return res.json({ ok: true, ...(await issueSession(email, displayName)) });
+}
+
+/* ══ ĐẶT MẬT KHẨU MỚI sau khi admin reset — vào thẳng luôn ══ */
+async function handleResetPassword(req, res) {
+  const resetToken = String(req.body.resetToken || '');
+  const newPassword = String(req.body.newPassword || '');
+
+  const info = resetToken ? await redis.get(`reset_${resetToken}`) : null;
+  if (!info) {
+    return res.status(401).json({ error: 'Phiên đặt mật khẩu đã hết hạn. Đăng nhập lại bằng mật khẩu tạm.' });
+  }
+  if (newPassword.length < MIN_PASSWORD) {
+    return res.status(400).json({ error: `Mật khẩu phải từ ${MIN_PASSWORD} ký tự trở lên.` });
+  }
+
+  await updateUserPassword(info.email, hashPassword(newPassword));
+  await redis.del(`reset_${resetToken}`);
+
+  return res.json({ ok: true, ...(await issueSession(info.email, info.name)) });
+}
+
+/* ══ ĐỔI MẬT KHẨU khi đang dùng app ══ */
+async function handleChangePassword(req, res) {
+  const token = String(req.body.token || '');
+  const currentPassword = String(req.body.currentPassword || '');
+  const newPassword = String(req.body.newPassword || '');
+
+  const session = token ? await redis.get(`sess_${token}`) : null;
+  if (!session) return res.status(401).json({ error: 'AUTH_REQUIRED' });
+
+  if (newPassword.length < MIN_PASSWORD) {
+    return res.status(400).json({ error: `Mật khẩu phải từ ${MIN_PASSWORD} ký tự trở lên.` });
+  }
+
+  const user = await findUserByEmail(session.email);
+  if (!user || !verifyPassword(currentPassword, user.password)) {
+    return res.status(401).json({ error: 'Mật khẩu hiện tại không đúng.' });
+  }
+
+  await updateUserPassword(session.email, hashPassword(newPassword));
+  return res.json({ ok: true, message: 'Đã đổi mật khẩu.' });
+}
+
+function displayNameOf(user, email) {
+  return String(user.nickname || '').trim().slice(0, 24) || email.split('@')[0];
+}
+
+async function issueSession(email, displayName) {
   const token = crypto.randomUUID();
-  const session = { user: email, name: displayName, email, role: 'agent', ts: Date.now() };
-  await redis.set(`sess_${token}`, session, { ex: SESSION_TTL });
-
-  return res.json({ ok: true, token, name: displayName, email, role: 'agent' });
+  await redis.set(`sess_${token}`, { user: email, name: displayName, email, role: 'agent', ts: Date.now() }, { ex: SESSION_TTL });
+  return { token, name: displayName, email, role: 'agent' };
 }
 
 /* ══ ĐĂNG KÝ — ghi vào sheet users, chờ admin duyệt ══ */
