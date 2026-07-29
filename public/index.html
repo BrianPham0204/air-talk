@@ -17,11 +17,27 @@
     <div class="auth-top"></div>
     <div class="auth-body">
       <div class="auth-logo"><span>AT</span>CS Assistant</div>
-      <div class="auth-sub">Đăng nhập để vào công cụ.</div>
-      <div class="auth-field"><label for="authUser">Tên hiển thị</label><input id="authUser" autocomplete="username"></div>
-      <!-- <div class="auth-field"><label for="authPass">Mật khẩu</label><input id="authPass" type="password" autocomplete="current-password"></div> -->
-      <button class="auth-btn" id="authBtn">Đăng nhập</button>
+      <div class="auth-sub" id="authSub">Đăng nhập bằng email đã được duyệt.</div>
+
+      <!-- Pane ĐĂNG NHẬP -->
+      <div id="authLoginPane">
+        <div class="auth-field"><label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email"></div>
+        <div class="auth-field"><label for="authPass">Mật khẩu</label><input id="authPass" type="password" autocomplete="current-password"></div>
+        <button class="auth-btn" id="authBtn">Đăng nhập</button>
+        <div class="auth-switch">Chưa có tài khoản? <button type="button" id="toRegister">Đăng ký</button></div>
+      </div>
+
+      <!-- Pane ĐĂNG KÝ — ghi vào sheet users, chờ admin duyệt -->
+      <div id="authRegPane" hidden>
+        <div class="auth-field"><label for="regEmail">Email</label><input id="regEmail" type="email" autocomplete="email"></div>
+        <div class="auth-field"><label for="regName">Tên hiển thị</label><input id="regName" autocomplete="nickname"></div>
+        <div class="auth-field"><label for="regPass">Mật khẩu</label><input id="regPass" type="password" autocomplete="new-password"></div>
+        <button class="auth-btn" id="regBtn">Gửi đăng ký</button>
+        <div class="auth-switch">Đã có tài khoản? <button type="button" id="toLogin">Đăng nhập</button></div>
+      </div>
+
       <div class="auth-err" id="authErr"></div>
+      <div class="auth-ok" id="authOk"></div>
     </div>
   </div>
 </div>

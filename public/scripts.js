@@ -21,8 +21,11 @@ var google = (function () {
       withSuccessHandler: function (cb) { _ok = cb; return runner; },
       withFailureHandler: function (cb) { _err = cb; return runner; },
 
-      login: function (name, code) {
-        dispatch(post('/api/auth', { action: 'login', name: name, code: code }));
+      login: function (email, password) {
+        dispatch(post('/api/auth', { action: 'login', email: email, password: password }));
+      },
+      register: function (email, password, nickname) {
+        dispatch(post('/api/auth', { action: 'register', email: email, password: password, nickname: nickname }));
       },
       logout: function (token) {
         dispatch(post('/api/auth', { action: 'logout', token: token }));
@@ -53,28 +56,69 @@ var google = (function () {
 // === Login module ===
 
 var AUTH = { token:null, name:null, role:null };
+var MIN_PASSWORD = 6;
 function authEl(id){ return document.getElementById(id); }
-function showAuth(msg){ authEl('authOverlay').style.display='flex'; authEl('authErr').textContent=msg||''; authEl('authUser').focus(); }
+function authMsg(err, ok){ authEl('authErr').textContent=err||''; authEl('authOk').textContent=ok||''; }
+function showAuth(msg){ authEl('authOverlay').style.display='flex'; showLoginPane(); authMsg(msg); }
 function hideAuth(){ authEl('authOverlay').style.display='none'; }
 
+function showLoginPane(){
+  authEl('authLoginPane').hidden=false; authEl('authRegPane').hidden=true;
+  authEl('authSub').textContent='Đăng nhập bằng email đã được duyệt.';
+  authEl('authEmail').focus();
+}
+function showRegPane(){
+  authEl('authLoginPane').hidden=true; authEl('authRegPane').hidden=false;
+  authEl('authSub').textContent='Đăng ký tài khoản — admin duyệt xong mới đăng nhập được.';
+  authMsg(); authEl('regEmail').focus();
+}
+
 function doLogin(){
-  var u=authEl('authUser').value.trim();
-  if(!u){ authEl('authErr').textContent='Vui lòng nhập tên hiển thị.'; return; }
-  var btn=authEl('authBtn'); btn.disabled=true; btn.textContent='Đang đăng nhập…'; authEl('authErr').textContent='';
+  var email=authEl('authEmail').value.trim();
+  var pass=authEl('authPass').value;
+  if(!email){ authMsg('Vui lòng nhập email.'); return; }
+  if(!pass){ authMsg('Vui lòng nhập mật khẩu.'); return; }
+  var btn=authEl('authBtn'); btn.disabled=true; btn.textContent='Đang đăng nhập…'; authMsg();
   google.script.run
     .withSuccessHandler(function(res){
       AUTH.token=res.token; AUTH.name=res.name; AUTH.role=res.role;
       try{ sessionStorage.setItem('at_token',res.token); sessionStorage.setItem('at_name',res.name); }catch(e){}
       if(window.Notification && Notification.permission==='default'){ try{ Notification.requestPermission(); }catch(e){} }
       btn.disabled=false; btn.textContent='Đăng nhập';
+      authEl('authPass').value='';
       hideAuth(); mountUserChip(res.name); loadApp();
       if(window.startBgChatPoll) startBgChatPoll();
     })
     .withFailureHandler(function(e){
       btn.disabled=false; btn.textContent='Đăng nhập';
-      authEl('authErr').textContent=(e&&e.message)?e.message:'Đăng nhập thất bại.';
+      authMsg((e&&e.message)?e.message:'Đăng nhập thất bại.');
     })
-    .login(u);
+    .login(email, pass);
+}
+
+/* Đăng ký: ghi một dòng pending vào sheet users. Không tự đăng nhập —
+   tài khoản chỉ dùng được sau khi admin đổi Status thành approve. */
+function doRegister(){
+  var email=authEl('regEmail').value.trim();
+  var nick=authEl('regName').value.trim();
+  var pass=authEl('regPass').value;
+  if(!email){ authMsg('Vui lòng nhập email.'); return; }
+  if(!nick){ authMsg('Vui lòng nhập tên hiển thị.'); return; }
+  if(pass.length<MIN_PASSWORD){ authMsg('Mật khẩu phải từ '+MIN_PASSWORD+' ký tự trở lên.'); return; }
+  var btn=authEl('regBtn'); btn.disabled=true; btn.textContent='Đang gửi…'; authMsg();
+  google.script.run
+    .withSuccessHandler(function(res){
+      btn.disabled=false; btn.textContent='Gửi đăng ký';
+      authEl('regPass').value='';
+      showLoginPane();
+      authEl('authEmail').value=email;
+      authMsg('', (res&&res.message)||'Đã gửi đăng ký, chờ admin duyệt.');
+    })
+    .withFailureHandler(function(e){
+      btn.disabled=false; btn.textContent='Gửi đăng ký';
+      authMsg((e&&e.message)?e.message:'Đăng ký thất bại.');
+    })
+    .register(email, pass, nick);
 }
 
 function loadApp(){
@@ -115,7 +159,15 @@ function authBoot(){
 }
 
 authEl('authBtn').addEventListener('click', doLogin);
-authEl('authUser').addEventListener('keydown', function(e){ if(e.key==='Enter') doLogin(); });
+authEl('regBtn').addEventListener('click', doRegister);
+authEl('toRegister').addEventListener('click', showRegPane);
+authEl('toLogin').addEventListener('click', function(){ showLoginPane(); authMsg(); });
+['authEmail','authPass'].forEach(function(id){
+  authEl(id).addEventListener('keydown', function(e){ if(e.key==='Enter') doLogin(); });
+});
+['regEmail','regName','regPass'].forEach(function(id){
+  authEl(id).addEventListener('keydown', function(e){ if(e.key==='Enter') doRegister(); });
+});
 window.addEventListener('DOMContentLoaded', authBoot);
 
 
