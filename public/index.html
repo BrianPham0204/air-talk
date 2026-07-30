@@ -36,6 +36,15 @@
         <div class="auth-switch">Đã có tài khoản? <button type="button" id="toLogin">Đăng nhập</button></div>
       </div>
 
+      <!-- Pane ĐỔI / ĐẶT LẠI MẬT KHẨU -->
+      <div id="authPwPane" hidden>
+        <div class="auth-field" id="pwCurField"><label for="pwCur">Mật khẩu hiện tại</label><input id="pwCur" type="password" autocomplete="current-password"></div>
+        <div class="auth-field"><label for="pwNew">Mật khẩu mới</label><input id="pwNew" type="password" autocomplete="new-password"></div>
+        <div class="auth-field"><label for="pwNew2">Nhập lại mật khẩu mới</label><input id="pwNew2" type="password" autocomplete="new-password"></div>
+        <button class="auth-btn" id="pwBtn">Đổi mật khẩu</button>
+        <div class="auth-switch" id="pwCancelWrap"><button type="button" id="pwCancel">Quay lại</button></div>
+      </div>
+
       <div class="auth-err" id="authErr"></div>
       <div class="auth-ok" id="authOk"></div>
     </div>
